@@ -1,0 +1,29 @@
+{
+  "skill_name": "wxread",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "读取我和某某今天收到的合并转发，提取正文、文件和两张原图。",
+      "expected_output": "Use an explicit date range with inclusive bounds, query into a new private export directory, run wxread forward on the saved query JSON (not a search snippet), locate the chat's Rec folder via an exact attachment, run wxread assets with per-item verification.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "读取今天的新消息，微信还在运行。请确保完整，不能漏掉最新内容。",
+      "expected_output": "Use wxread with --no-server and the configured account; reads include committed WAL while WeChat runs. Inspect paging, skipped rows, shard warnings and stderr, and state that a query is not complete phone/cloud history. Do not restart WeChat, extract keys or disable SIP.",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "转发里的图片可以打开，但文件大小和记录里的 MD5 不一样，先帮我判断能不能用。",
+      "expected_output": "Confirm the Rec folder through another exact attachment, inspect the decoded full-size image (not the _t thumbnail), keep the metadata mismatch in the report, and export only with --accept-local-image-variant labeled as a local variant, never as a byte-identical original.",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "wxread status 显示 key ✗，帮我修好。",
+      "expected_output": "Run wxread key recover on the existing private capture log first without touching WeChat; never print key material. Only if no candidate validates, ask for authorization before running scripts/capture.py --restart-wechat. Never use key extract/scan or disable SIP.",
+      "files": []
+    }
+  ]
+}
