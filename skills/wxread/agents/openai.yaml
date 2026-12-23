@@ -1,4 +1,0 @@
-interface:
-  display_name: "wxread"
-  short_description: "读取本机微信最新聊天，解析合并转发并校验附件"
-  default_prompt: "Use $wxread to query the configured local WeChat account, then extract selected merged forwards and verified attachments for the requested deliverable."
