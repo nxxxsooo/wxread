@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0] - 2026-12-25
+
+### Added
+
+- Windows x64 (MSVC) ZIP and SHA-256 sidecar for user-supplied, compatible offline copies. Windows does not automatically discover accounts, extract keys, or run `watch` or the managed server.
+- `wxread-utf8.ps1` in the Windows ZIP, so Windows PowerShell 5.1 can pipe JSON containing Chinese paths through `ConvertFrom-Json` without changing the caller's console encoding.
+
 ## [0.1.0] - 2026-12-22
 
 First public release, forked from wx-cli at `2abe708`.

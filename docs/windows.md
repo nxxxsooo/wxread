@@ -4,7 +4,7 @@ Windows 版 `wxread.exe` 使用 x64 MSVC 构建，只支持读取你手动提供
 
 ## 安装
 
-从 [GitHub Releases](https://github.com/nxxxsooo/wxread/releases) 中选择提供 Windows 资产的版本。下载 `wxread-x86_64-pc-windows-msvc.zip` 及同名的 `.zip.sha256` 文件。旧版本不一定有 Windows 资产。
+从 [GitHub Releases](https://github.com/nxxxsooo/wxread/releases) 下载 `wxread-x86_64-pc-windows-msvc.zip` 及同名的 `.zip.sha256` 文件（从 v0.2.0 起提供）。从旧版升级时同样先校验下载，再解压覆盖程序和脚本；不会自动更新。
 
 在下载目录打开 PowerShell，核对 SHA-256，再解压：
 
@@ -14,12 +14,37 @@ $expected = (Get-Content -LiteralPath "$zip.sha256") -split '\s+'
 if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ine $expected[0]) {
     throw "SHA-256 mismatch: $zip"
 }
-Expand-Archive -LiteralPath $zip -DestinationPath "$env:LOCALAPPDATA\Programs\wxread"
-$wxread = "$env:LOCALAPPDATA\Programs\wxread\wxread.exe"
+$installDir = "$env:LOCALAPPDATA\Programs\wxread"
+Expand-Archive -LiteralPath $zip -DestinationPath $installDir -Force
+$wxread = Join-Path $installDir 'wxread.exe'
 & $wxread --help
-& $wxread paths --json
 & $wxread status
 ```
+
+### 在 Windows PowerShell 5.1 中读取 JSON
+
+旧版 Windows PowerShell 可能按当前控制台代码页读取程序的 UTF-8 输出，导致中文路径变成乱码。使用 ZIP 里的 `wxread-utf8.ps1`，把它和 `wxread.exe` 放在同一目录：
+
+```powershell
+$wxreadUtf8 = Join-Path $installDir 'wxread-utf8.ps1'
+$paths = & $wxreadUtf8 paths --json | ConvertFrom-Json
+$paths.config_dir
+```
+
+脚本只在命令运行期间使用 UTF-8，结束后恢复控制台输出编码。如果环境不允许运行脚本，可以直接在当前 PowerShell 窗口运行同样的设置：
+
+```powershell
+$previousEncoding = [Console]::OutputEncoding
+try {
+    [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+    $paths = & $wxread paths --json | ConvertFrom-Json
+} finally {
+    [Console]::OutputEncoding = $previousEncoding
+}
+$paths.config_dir
+```
+
+PowerShell 7 可以直接运行 `& $wxread paths --json | ConvertFrom-Json`。
 
 `paths` 显示实际使用的位置：配置在 `%APPDATA%\wxread`，缓存和运行数据在 `%LOCALAPPDATA%\wxread` 下。`status` 只显示离线模式和路径，不检查微信进程、安装或账号。语音转码与部分图片转码还需要自行安装 FFmpeg 并加入 `PATH`。
 

@@ -19,6 +19,7 @@
 ## 自己动手装
 
 下面是 Mac 的安装方式。Windows x64 请看 [Windows 离线安装与使用](docs/windows.md)。
+已安装的 Mac 或 Linux 用户可重新运行 `install.sh` 更新命令；不会自动更新。
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/nxxxsooo/wxread/main/install.sh | sh
