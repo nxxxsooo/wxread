@@ -159,12 +159,17 @@ fn reopen_all_pooled_picks_up_changes() {
 }
 
 #[test]
-fn pooled_query_works_after_shard_file_removed() {
+fn pooled_query_uses_open_shards() {
     let dir = create_fixture();
     let db = WechatDb::open_with_pool(dir.path(), |_conn| Ok(())).unwrap();
 
     let shard_path = dir.path().join("message").join("message_0.db");
-    fs::remove_file(&shard_path).unwrap();
+    let removed = fs::remove_file(&shard_path);
+    // The Windows SQLite VFS opens shards without delete sharing.
+    #[cfg(windows)]
+    assert_eq!(removed.unwrap_err().raw_os_error(), Some(32));
+    #[cfg(not(windows))]
+    removed.unwrap();
 
     let query = MessageQuery::for_talker("wxid_alice");
     let result = db.query_messages(&query).unwrap();
