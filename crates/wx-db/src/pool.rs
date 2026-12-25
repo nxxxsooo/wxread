@@ -238,6 +238,10 @@ mod tests {
         let mut pool = ShardPool::open(&[], Some(&fts_path), Some(fts_init), None).unwrap();
         assert!(pool.fts_conn().is_some());
 
+        // Windows SQLite keeps the file open without delete sharing.
+        #[cfg(windows)]
+        drop(pool.fts_conn.take());
+
         // Delete the FTS file
         std::fs::remove_file(&fts_path).unwrap();
 
@@ -264,6 +268,9 @@ mod tests {
         let fts_init: Arc<FtsInitFn> = Arc::new(|_conn| Ok(()));
         let mut pool = ShardPool::open(&[], Some(&fts_path), Some(fts_init), None).unwrap();
         assert!(pool.fts_conn().is_some());
+
+        #[cfg(windows)]
+        drop(pool.fts_conn.take());
 
         // Replace the file with a new one containing a different table
         std::fs::remove_file(&fts_path).unwrap();

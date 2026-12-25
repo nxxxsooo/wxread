@@ -26,7 +26,7 @@ jobs:
       - run: cargo fmt --check
       - if: runner.os != 'Linux'
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --locked
+      - run: cargo test --workspace --locked --no-fail-fast
       - if: runner.os == 'Windows'
         name: Build Windows release binary
         run: cargo build --release --locked -p wxread
