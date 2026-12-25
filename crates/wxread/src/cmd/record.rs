@@ -22,8 +22,6 @@ pub struct RecordItem {
 #[derive(Debug)]
 pub struct SelectedRecord {
     pub talker: String,
-    /// `md5(talker)`: the chat directory name under `msg/attach/`.
-    pub chat_hash: String,
     pub create_time: i64,
     pub server_id: Option<i64>,
     pub sort_seq: Option<i64>,
@@ -104,7 +102,6 @@ pub fn select_record(results: &Path, index: usize) -> Result<SelectedRecord, Rec
     parse_record(raw_xml)?;
     Ok(SelectedRecord {
         talker: talker.to_string(),
-        chat_hash: format!("{:x}", wx_media::md5_hash(talker.as_bytes())),
         create_time: row.get("create_time").and_then(|v| v.as_i64()).unwrap_or(0),
         server_id: row.get("server_id").and_then(|v| v.as_i64()),
         sort_seq: row.get("sort_seq").and_then(|v| v.as_i64()),
@@ -169,7 +166,7 @@ mod tests {
     }
 
     #[test]
-    fn select_preserves_identity_and_chat_hash() {
+    fn select_preserves_identity() {
         let f = envelope(serde_json::json!({
             "talker": "test@chatroom", "create_time": 1789142400, "server_id": 123,
             "sort_seq": 456, "content": { "MergedMessages": { "title": "t", "raw_xml": CDATA } }
@@ -177,10 +174,7 @@ mod tests {
         let r = select_record(f.path(), 0).unwrap();
         assert_eq!(r.server_id, Some(123));
         assert_eq!(r.sort_seq, Some(456));
-        assert_eq!(
-            r.chat_hash,
-            format!("{:x}", wx_media::md5_hash(b"test@chatroom"))
-        );
+        assert_eq!(r.talker, "test@chatroom");
         assert!(select_record(f.path(), 1).is_err());
     }
 

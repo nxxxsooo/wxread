@@ -23,7 +23,6 @@ impl Settings {
     /// Load from the default path, returning empty settings if the file doesn't exist.
     pub fn load_default() -> Result<Self, Box<dyn std::error::Error>> {
         let ap = wx_paths::AppPaths::new()?;
-        ap.migrate_config()?;
         let path = ap.settings_file();
         Self::load(&path)
     }

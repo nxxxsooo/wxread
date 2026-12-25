@@ -24,7 +24,7 @@ const TABLE_BOB: &str = "Msg_8a7b11f2fd24e19a60664a5fe5d56342";
 const TABLE_GROUP: &str = "Msg_adcd19623ae4b1f076f9731d6c37b266";
 
 fn bin() -> &'static str {
-    env!("CARGO_BIN_EXE_wxread")
+    env!("CARGO_BIN_EXE_wxread-offline")
 }
 
 #[test]
@@ -261,7 +261,7 @@ fn create_fixture() -> Fixture {
 }
 
 fn write_settings(home: &Path) {
-    let config_dir = home.join(".config").join("wechat-utils");
+    let config_dir = home.join("Library/Application Support/wxread-offline/config");
     fs::create_dir_all(&config_dir).expect("create config dir");
     fs::write(
         config_dir.join("settings.toml"),

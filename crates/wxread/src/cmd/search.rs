@@ -1,13 +1,11 @@
 use std::path::PathBuf;
 
-use wx_context::{register_mm_fts_tokenizer, AccountContext, ContactResolver, ResolveParams};
+use crate::util::effective_limit_all;
 
-use super::thin_client::{ThinClient, ThinClientCliArgs, ThinClientOptions};
+use wx_context::{register_mm_fts_tokenizer, AccountContext, ContactResolver};
+
 use crate::output::{JsonEnvelope, PagingMeta, StatsMeta};
 use crate::schema::{enrich_message_as_hit, enrich_native_fts_hit, SearchHit};
-use crate::util::{
-    effective_limit_all, open_db_all, print_cache_stats, print_detection_note, try_remote_or_local,
-};
 use crate::OutputFormat;
 
 // Unused imports kept for Task 6 cleanup reference:
@@ -17,46 +15,28 @@ use crate::OutputFormat;
 #[allow(clippy::too_many_arguments)]
 pub fn cmd_search(
     keyword: &str,
-    data_dir: Option<PathBuf>,
-    account: Option<String>,
+    data_dir: PathBuf,
     key: Option<String>,
     limit: usize,
     offset: usize,
     all: bool,
     format: OutputFormat,
-    server: ThinClientCliArgs,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let options = ThinClientOptions::resolve_from_process_env(server);
     let effective_limit = effective_limit_all(all, limit);
-
-    let envelope = try_remote_or_local(
-        &options,
-        |client| fetch_remote_search(client, keyword, effective_limit, offset),
-        || load_local_search(keyword, data_dir, account, key, effective_limit, offset),
-        "search",
-    )?;
+    let envelope = load_local_search(keyword, data_dir, key, effective_limit, offset)?;
     print_search_output(&envelope, format)
 }
 
 fn load_local_search(
     keyword: &str,
-    data_dir: Option<PathBuf>,
-    account: Option<String>,
+    data_dir: PathBuf,
     key: Option<String>,
     effective_limit: usize,
     offset: usize,
 ) -> Result<JsonEnvelope<SearchHit>, Box<dyn std::error::Error>> {
-    let acct = AccountContext::resolve(&ResolveParams {
-        account: account.as_deref(),
-        data_dir: data_dir.as_deref(),
-        key_hex: key.as_deref(),
-    })?;
-    print_detection_note(&acct);
+    let acct = AccountContext::resolve(&data_dir, key.as_deref())?;
+    let db = acct.open_all()?;
 
-    let (db, _cache, stats) = open_db_all(&acct, crate::util::decrypt_progress_callback)?;
-    if let Some(ref s) = stats {
-        print_cache_stats(s);
-    }
     let resolver = ContactResolver::build(&db)?;
     let self_wxid = &acct.base_wxid;
 
@@ -108,20 +88,6 @@ fn load_local_search(
         offset,
         &search_start,
     )
-}
-
-fn fetch_remote_search(
-    client: &ThinClient,
-    keyword: &str,
-    limit: usize,
-    offset: usize,
-) -> Result<JsonEnvelope<SearchHit>, super::thin_client::ThinClientError> {
-    let query = vec![
-        ("q".to_string(), keyword.to_string()),
-        ("limit".to_string(), limit.to_string()),
-        ("offset".to_string(), offset.to_string()),
-    ];
-    client.get_json("/api/v1/search", &query)
 }
 
 fn print_search_output(

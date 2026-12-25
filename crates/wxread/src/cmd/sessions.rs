@@ -1,21 +1,18 @@
 use std::path::PathBuf;
 
-use wx_context::{AccountContext, ContactResolver, ResolveParams};
+use crate::util::effective_limit_all;
+
+use wx_context::{AccountContext, ContactResolver};
 
 use super::contacts::build_visibility;
-use super::thin_client::{ThinClientCliArgs, ThinClientOptions};
 use crate::output::JsonEnvelope;
 use crate::schema::{enrich_session, EnrichedSession};
-use crate::util::{
-    effective_limit_all, open_db_core, print_cache_stats, print_detection_note, try_remote_or_local,
-};
 use crate::visibility_projection::project_sessions_envelope_enriched;
 use crate::{OutputFormat, SortOrderArg};
 
 #[allow(clippy::too_many_arguments)]
 pub fn cmd_sessions(
-    data_dir: Option<PathBuf>,
-    account: Option<String>,
+    data_dir: PathBuf,
     key: Option<String>,
     limit: usize,
     offset: usize,
@@ -23,66 +20,23 @@ pub fn cmd_sessions(
     all: bool,
     format: OutputFormat,
     show_hidden: bool,
-    server: ThinClientCliArgs,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let options = ThinClientOptions::resolve_from_process_env(server);
     let effective_limit = effective_limit_all(all, limit);
-
-    let envelope = try_remote_or_local(
-        &options,
-        |client| {
-            let mut query = vec![
-                ("limit".to_string(), effective_limit.to_string()),
-                ("offset".to_string(), offset.to_string()),
-                (
-                    "order".to_string(),
-                    match order {
-                        SortOrderArg::Asc => "asc".to_string(),
-                        SortOrderArg::Desc => "desc".to_string(),
-                    },
-                ),
-            ];
-            if show_hidden {
-                query.push(("show_hidden".to_string(), "1".to_string()));
-            }
-            client.get_json("/api/v1/sessions", &query)
-        },
-        || {
-            load_local_sessions(
-                data_dir,
-                account,
-                key,
-                effective_limit,
-                offset,
-                order.clone(),
-                show_hidden,
-            )
-        },
-        "sessions",
-    )?;
+    let envelope = load_local_sessions(data_dir, key, effective_limit, offset, order, show_hidden)?;
     print_sessions_output(&envelope, format)
 }
 
 fn load_local_sessions(
-    data_dir: Option<PathBuf>,
-    account: Option<String>,
+    data_dir: PathBuf,
     key: Option<String>,
     effective_limit: usize,
     offset: usize,
     order: SortOrderArg,
     show_hidden: bool,
 ) -> Result<JsonEnvelope<EnrichedSession>, Box<dyn std::error::Error>> {
-    let acct = AccountContext::resolve(&ResolveParams {
-        account: account.as_deref(),
-        data_dir: data_dir.as_deref(),
-        key_hex: key.as_deref(),
-    })?;
-    print_detection_note(&acct);
+    let acct = AccountContext::resolve(&data_dir, key.as_deref())?;
+    let db = acct.open_core()?;
 
-    let (db, stats) = open_db_core(&acct, crate::util::decrypt_progress_callback)?;
-    if let Some(ref s) = stats {
-        print_cache_stats(s);
-    }
     let resolver = ContactResolver::build(&db)?;
     let self_wxid = &acct.base_wxid;
     let visibility = build_visibility(&acct, &resolver);

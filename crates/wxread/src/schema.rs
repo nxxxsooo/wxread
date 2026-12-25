@@ -74,32 +74,6 @@ pub fn enrich_session(
     }
 }
 
-#[cfg(not(windows))]
-pub fn enrich_session_event(
-    ev: wx_monitor::SessionEvent,
-    self_wxid: &str,
-    resolver: &ContactResolver,
-) -> EnrichedSession {
-    let display_name = resolver.display_with_id(&ev.username);
-    let avatar_url = resolver.avatar_url(&ev.username).map(str::to_string);
-    let direction = derive_session_direction(ev.last_msg_sender.as_deref(), self_wxid);
-    let session = Session {
-        username: ev.username,
-        summary: ev.summary,
-        sort_timestamp: ev.sort_timestamp,
-        last_msg_type: ev.last_msg_type,
-        last_msg_sender: ev.last_msg_sender,
-        last_sender_display_name: ev.last_sender_display_name,
-    };
-    EnrichedSession {
-        session,
-        display_name,
-        avatar_url,
-        direction,
-        detected_at: Some(ev.detected_at),
-    }
-}
-
 pub fn derive_session_direction(
     last_msg_sender: Option<&str>,
     self_wxid: &str,
