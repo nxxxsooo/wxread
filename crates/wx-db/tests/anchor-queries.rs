@@ -213,12 +213,11 @@ fn after_sort_seq_applies_filter_before_limit() {
 }
 
 #[test]
-fn pooled_after_sort_seq_works_after_shard_file_removed() {
+fn pooled_after_sort_seq_uses_open_shards() {
     let dir = create_anchor_fixture();
     let db = WechatDb::open_with_pool(dir.path(), |_conn| Ok(())).unwrap();
 
-    let shard_path = dir.path().join("message").join("message_1.db");
-    fs::remove_file(&shard_path).unwrap();
+    try_remove_open_shard(&dir.path().join("message").join("message_1.db"));
 
     let query = MessageQuery::for_talker("wxid_alice")
         .after_sort_seq(300)
@@ -303,12 +302,11 @@ fn around_sort_seq_at_start() {
 }
 
 #[test]
-fn pooled_around_sort_seq_works_after_shard_file_removed() {
+fn pooled_around_sort_seq_uses_open_shards() {
     let dir = create_anchor_fixture();
     let db = WechatDb::open_with_pool(dir.path(), |_conn| Ok(())).unwrap();
 
-    let shard_path = dir.path().join("message").join("message_0.db");
-    fs::remove_file(&shard_path).unwrap();
+    try_remove_open_shard(&dir.path().join("message").join("message_0.db"));
 
     let query = MessageQuery::for_talker("wxid_alice")
         .around_sort_seq(500)
@@ -396,12 +394,11 @@ fn around_server_id_cross_shard() {
 }
 
 #[test]
-fn pooled_around_server_id_works_after_shard_file_removed() {
+fn pooled_around_server_id_uses_open_shards() {
     let dir = create_anchor_fixture();
     let db = WechatDb::open_with_pool(dir.path(), |_conn| Ok(())).unwrap();
 
-    let shard_path = dir.path().join("message").join("message_1.db");
-    fs::remove_file(&shard_path).unwrap();
+    try_remove_open_shard(&dir.path().join("message").join("message_1.db"));
 
     let query = MessageQuery::for_talker("wxid_alice")
         .around_server_id(1006)
@@ -415,4 +412,13 @@ fn pooled_around_server_id_works_after_shard_file_removed() {
     assert_eq!(seqs[2], 600);
     assert_eq!(seqs[3], 700);
     assert_eq!(seqs[4], 800);
+}
+
+fn try_remove_open_shard(path: &std::path::Path) {
+    let removed = fs::remove_file(path);
+    // The Windows SQLite VFS opens shards without delete sharing.
+    #[cfg(windows)]
+    assert_eq!(removed.unwrap_err().raw_os_error(), Some(32));
+    #[cfg(not(windows))]
+    removed.unwrap();
 }

@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 
+#[cfg(not(windows))]
 use crate::cmd::server::ServerAction;
 use crate::cmd::thin_client::ThinClientCliArgs;
 
@@ -15,9 +16,18 @@ mod version;
 pub(crate) mod visibility_projection;
 
 #[derive(Parser)]
-#[command(
-    name = "wxread",
-    about = "Local WeChat data toolkit for macOS 4.1.x: query, search, export, merged forwards and media"
+#[command(name = "wxread")]
+#[cfg_attr(
+    not(windows),
+    command(
+        about = "Local WeChat data toolkit for macOS 4.1.x: query, search, export, merged forwards and media"
+    )
+)]
+#[cfg_attr(
+    windows,
+    command(
+        about = "Reader for user-supplied compatible offline data; use an explicit --data-dir for account commands"
+    )
 )]
 struct Cli {
     #[command(subcommand)]
@@ -94,6 +104,7 @@ enum Commands {
         action: MediaAction,
     },
     /// Watch for real-time session changes in an encrypted WeChat database
+    #[cfg(not(windows))]
     Watch {
         /// 32-byte hex key (overrides KeyStore lookup)
         #[arg(short, long)]
@@ -128,6 +139,7 @@ enum Commands {
         show_hidden: bool,
     },
     /// Manage the long-running HTTP API service
+    #[cfg(not(windows))]
     Server {
         #[command(subcommand)]
         action: ServerAction,
@@ -381,7 +393,7 @@ enum Commands {
         #[arg(short, long)]
         data_dir: Option<PathBuf>,
     },
-    /// Show WeChat process and account status
+    /// Show platform status and managed paths
     Status,
     /// Show all managed file paths with existence status
     Paths {
@@ -390,6 +402,7 @@ enum Commands {
         json: bool,
     },
     /// Check prerequisites for key extraction
+    #[cfg(not(windows))]
     Doctor {
         /// Output fix commands for failing checks
         #[arg(long)]
@@ -559,6 +572,7 @@ impl From<SortOrderArg> for wx_db::SortOrder {
 #[derive(Subcommand)]
 enum KeyAction {
     /// Extract key via LLDB (requires SIP disabled, auto-detects current account)
+    #[cfg(not(windows))]
     Extract {
         /// Timeout in seconds for LLDB capture
         #[arg(long, default_value = "120")]
@@ -582,8 +596,10 @@ enum KeyAction {
         image_key: String,
     },
     /// Scan WeChat process memory for pre-derived encryption keys (requires SIP disabled + sudo, no restart needed)
+    #[cfg(not(windows))]
     Scan,
     /// Validate raw-key candidates from a private PBKDF2 capture log and store the unique match
+    #[cfg(not(windows))]
     Recover {
         /// Capture log (JSON lines with type=pbkdf2 rows)
         #[arg(long)]
@@ -612,18 +628,22 @@ async fn main() {
 
     let result = match cli.command {
         Commands::Key { action } => match action {
+            #[cfg(not(windows))]
             KeyAction::Extract { timeout: t } => cmd::key::cmd_key_extract(t).await,
             KeyAction::List => cmd::key::cmd_key_list(),
             KeyAction::Set { account, hex_key } => cmd::key::cmd_key_set(&account, &hex_key),
             KeyAction::SetImage { account, image_key } => {
                 cmd::key::cmd_key_set_image(&account, &image_key)
             }
+            #[cfg(not(windows))]
             KeyAction::Scan => cmd::key::cmd_key_scan(),
+            #[cfg(not(windows))]
             KeyAction::Recover { capture, account } => {
                 cmd::key::cmd_key_recover(&capture, account.as_deref())
             }
         },
         Commands::Media { action } => cmd::media::cmd_media(action),
+        #[cfg(not(windows))]
         Commands::Watch {
             key,
             data_dir,
@@ -646,6 +666,7 @@ async fn main() {
             )
             .await
         }
+        #[cfg(not(windows))]
         Commands::Server { action } => cmd::server::cmd_server(action).await,
         Commands::Decrypt {
             key,
@@ -826,6 +847,7 @@ async fn main() {
         },
         Commands::Status => cmd::status::cmd_status(),
         Commands::Paths { json } => cmd::paths::cmd_paths(json),
+        #[cfg(not(windows))]
         Commands::Doctor { fix } => cmd::doctor::cmd_doctor(fix),
         Commands::DbDev { path, action } => cmd::db_dev::cmd_db_dev(&path, action),
     };

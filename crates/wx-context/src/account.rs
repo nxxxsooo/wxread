@@ -43,6 +43,35 @@ impl AccountContext {
         })
     }
 
+    #[cfg(windows)]
+    fn resolve_account(
+        params: &ResolveParams<'_>,
+    ) -> Result<(String, String, PathBuf, Option<String>), ContextError> {
+        let dir = params
+            .data_dir
+            .filter(|_| params.account.is_none())
+            .ok_or_else(|| {
+                ContextError::NoAccount(
+                    "Windows requires --data-dir pointing to an offline account directory; omit --account"
+                        .into(),
+                )
+            })?
+            .canonicalize()?;
+        if !dir.join("db_storage").metadata()?.is_dir() {
+            return Err(ContextError::NoAccount(
+                "--data-dir must contain a db_storage directory".into(),
+            ));
+        }
+        let account_id = dir
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or_else(|| ContextError::NoAccount("invalid data_dir".into()))?
+            .to_string();
+        let base_wxid = wx_keychain::process::extract_base_wxid_for_account_dir(&account_id);
+        Ok((account_id, base_wxid, dir, None))
+    }
+
+    #[cfg(not(windows))]
     fn resolve_account(
         params: &ResolveParams<'_>,
     ) -> Result<(String, String, PathBuf, Option<String>), ContextError> {
@@ -385,21 +414,22 @@ enc_keys = []
         );
         std::fs::write(config_dir.join("keys.toml"), &toml_content).unwrap();
 
-        // Temporarily override HOME so KeyStore::load_default() finds our temp store.
-        let original_home = std::env::var("HOME").ok();
-        std::env::set_var("HOME", tmp.path());
-        // Unset SUDO_USER to avoid getpwnam path
-        let original_sudo = std::env::var("SUDO_USER").ok();
-        std::env::remove_var("SUDO_USER");
+        let vars = if cfg!(windows) {
+            ["USERPROFILE", "APPDATA"]
+        } else {
+            ["HOME", "XDG_CONFIG_HOME"]
+        };
+        let original = vars.map(std::env::var_os);
+        std::env::set_var(vars[0], tmp.path());
+        std::env::set_var(vars[1], tmp.path().join("config"));
 
         let result = AccountContext::resolve_key(None, account_id);
 
-        // Restore env
-        if let Some(h) = original_home {
-            std::env::set_var("HOME", h);
-        }
-        if let Some(s) = original_sudo {
-            std::env::set_var("SUDO_USER", s);
+        for (name, value) in vars.into_iter().zip(original) {
+            match value {
+                Some(value) => std::env::set_var(name, value),
+                None => std::env::remove_var(name),
+            }
         }
 
         let (km, raw_key, writeback_enabled) = result.unwrap();
@@ -501,6 +531,7 @@ enc_keys = []
         assert!(exact.is_some(), "exact account_id match should be found");
     }
 
+    #[cfg(not(windows))]
     #[test]
     fn resolve_account_data_dir_keeps_legacy_dir_without_login_hint() {
         let tmp = tempfile::tempdir().unwrap();
@@ -519,5 +550,26 @@ enc_keys = []
         assert_eq!(base_wxid, "testuser001_1662");
         assert_eq!(resolved_dir, dir);
         assert_eq!(note, None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn resolves_only_explicit_offline_account_with_db_storage() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("offline fixture 数据");
+        std::fs::create_dir(&dir).unwrap();
+        let mut params = ResolveParams {
+            account: None,
+            data_dir: Some(&dir),
+            key_hex: None,
+        };
+        assert!(AccountContext::resolve_account(&params).is_err());
+        std::fs::create_dir(dir.join("db_storage")).unwrap();
+        let (account, _, path, note) = AccountContext::resolve_account(&params).unwrap();
+        assert_eq!(account, "offline fixture 数据");
+        assert_eq!(path, dir.canonicalize().unwrap());
+        assert!(note.is_none());
+        params.account = Some("some-account");
+        assert!(AccountContext::resolve_account(&params).is_err());
     }
 }

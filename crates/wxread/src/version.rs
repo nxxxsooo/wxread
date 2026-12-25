@@ -13,6 +13,7 @@ pub(crate) fn cli_version_long() -> &'static str {
         .as_str()
 }
 
+#[cfg(not(windows))]
 pub(crate) fn cli_version_string() -> String {
     cli_version_long().to_string()
 }

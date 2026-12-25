@@ -4,7 +4,7 @@
 
 > 本项目读取的是微信（WeChat）聊天记录，和「微信读书」没有关系。
 
-*Read your own local WeChat chat history from the command line. macOS (Apple silicon) for daily use, Linux for reading synced copies.*
+*Read your own local WeChat chat history from the command line. macOS (Apple silicon) for daily use; Linux and Windows x64 for compatible offline copies.*
 
 ## 让 AI 帮你装
 
@@ -17,6 +17,9 @@
 ```
 
 ## 自己动手装
+
+下面是 Mac 的安装方式。Windows x64 请看 [Windows 离线安装与使用](docs/windows.md)。
+已安装的 Mac 或 Linux 用户可重新运行 `install.sh` 更新命令；不会自动更新。
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/nxxxsooo/wxread/main/install.sh | sh
@@ -50,9 +53,9 @@ wxread 不发消息，不操作微信界面，也不上传数据。你让 AI 读
 | macOS，Apple 芯片，微信 4.1 及以上 | 取密钥、读取、导出 |
 | Linux x86_64 / arm64 | 读取从 Mac 同步过来的数据库，见 [服务器读取](docs/server.md) |
 | Intel Mac | 没有预编译包，可从源码编译，未测试 |
-| Windows | 未测试，没有取密钥的方法 |
+| Windows x64（MSVC） | 读取手动提供的兼容离线副本；见 [Windows 指南](docs/windows.md) |
 
-只能读到这台 Mac 上已有的记录；只存在手机里的消息读不到。
+只能读到本机已有或已复制到本机的记录；只存在手机里的消息读不到。
 
 ## 从源码编译
 

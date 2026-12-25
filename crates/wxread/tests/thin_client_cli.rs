@@ -292,6 +292,8 @@ fn unavailable_remote_falls_back_to_local() {
     assert!(!stderr.contains("/api/v1/health"));
     assert!(!stderr.contains("127.0.0.1:9"));
     assert!(stderr.contains("no account found"));
+    #[cfg(windows)]
+    assert!(stderr.contains("Windows requires --data-dir"));
 }
 
 #[test]

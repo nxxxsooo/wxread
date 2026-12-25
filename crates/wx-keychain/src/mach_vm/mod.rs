@@ -12,11 +12,17 @@ pub use scanner::{MemoryScanner, ScanResult};
 #[cfg(target_os = "macos")]
 pub use mach_reader::MachVmReader;
 
-use crate::error::KeychainError;
 use crate::process::AccountDirInfo;
+use wx_decrypt::KeyMaterial;
+
+#[cfg(target_os = "macos")]
+use crate::error::KeychainError;
+#[cfg(target_os = "macos")]
 use std::collections::HashMap;
+#[cfg(target_os = "macos")]
 use std::path::PathBuf;
-use wx_decrypt::{EncKeyPair, KeyMaterial};
+#[cfg(target_os = "macos")]
+use wx_decrypt::EncKeyPair;
 
 /// Result of a successful Mach VM key capture for one account.
 #[derive(Debug, Clone)]
@@ -26,6 +32,7 @@ pub struct MachCaptureResult {
 }
 
 /// Recursively find all `.db` files under a directory.
+#[cfg(target_os = "macos")]
 fn find_db_files(dir: &std::path::Path) -> Vec<PathBuf> {
     let mut result = Vec::new();
     let entries = match std::fs::read_dir(dir) {

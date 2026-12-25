@@ -1,0 +1,2 @@
+# SQL fixtures embed literal newlines in message bodies.
+crates/wx-db/tests/fixtures/*.sql text eol=lf

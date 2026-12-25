@@ -7,7 +7,7 @@ use std::net::TcpListener;
 use std::thread;
 
 #[test]
-fn resolve_prefers_cli_over_env_and_defaults_to_loopback() {
+fn resolve_prefers_cli_over_env() {
     let args = ThinClientCliArgs {
         server_url: Some("http://127.0.0.1:9200".into()),
         server_token: Some("cli-token".into()),
@@ -23,6 +23,20 @@ fn resolve_prefers_cli_over_env_and_defaults_to_loopback() {
     assert_eq!(options.base_url, "http://127.0.0.1:9200");
     assert_eq!(options.token.as_deref(), Some("cli-token"));
     assert_eq!(options.mode, ServerMode::ServerOnly);
+}
+
+#[test]
+fn resolve_uses_platform_default_without_explicit_server() {
+    let options = ThinClientOptions::resolve(ThinClientCliArgs::default(), None, None);
+    assert_eq!(options.base_url, "http://127.0.0.1:9100");
+    assert_eq!(
+        options.mode,
+        if cfg!(windows) {
+            ServerMode::Disabled
+        } else {
+            ServerMode::Auto
+        }
+    );
 }
 
 #[test]

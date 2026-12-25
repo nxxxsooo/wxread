@@ -1,6 +1,6 @@
 # 安装 wxread
 
-这份文档写给执行安装的 AI，也可以自己照着做。适用于 Apple 芯片的 Mac。
+这份文档写给执行安装的 AI，也可以自己照着做。以下步骤适用于 Apple 芯片的 Mac；Windows x64 请看 [Windows 离线安装与使用](docs/windows.md)。
 
 **给 AI 的规则**
 

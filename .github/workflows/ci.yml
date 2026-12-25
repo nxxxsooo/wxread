@@ -12,15 +12,32 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-22.04]
+        os: [macos-15, ubuntu-22.04, windows-2022]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libclang-dev
+      - if: runner.os == 'Windows'
+        uses: ./.github/actions/windows-build-env
       # Pinned: a new stable release brings new clippy lints and fails unrelated changes.
-      - run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy && rustup default 1.100.1
+      - if: runner.os != 'Windows'
+        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy && rustup default 1.100.1
       - run: cargo fmt --check
-      - if: runner.os == 'macOS'
+      - if: runner.os != 'Linux'
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --locked
+      - run: cargo test --workspace --locked --no-fail-fast
+      - if: runner.os == 'Windows'
+        name: Build Windows release binary
+        run: cargo build --release --locked -p wxread
+      - if: runner.os == 'Windows'
+        name: Package, verify and smoke-test the Windows ZIP
+        run: ./scripts/package-windows.ps1 -Binary target/x86_64-pc-windows-msvc/release/wxread.exe
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: wxread-x86_64-pc-windows-msvc-ci
+          path: |
+            dist/wxread-x86_64-pc-windows-msvc.zip
+            dist/wxread-x86_64-pc-windows-msvc.zip.sha256
+          if-no-files-found: error

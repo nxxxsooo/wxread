@@ -1,6 +1,5 @@
 //! Extract and verify the attachments of one merged forwarded record.
 
-use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Map, Value};
@@ -22,6 +21,7 @@ pub struct AssetsArgs {
 
 /// Returns `Ok(true)` when every item was exported and verified.
 pub fn cmd_assets(args: AssetsArgs) -> Result<bool, Error> {
+    #[cfg(unix)]
     unsafe {
         libc::umask(0o077);
     }
@@ -39,10 +39,14 @@ pub fn cmd_assets(args: AssetsArgs) -> Result<bool, Error> {
     if out.starts_with(&account) {
         return Err("Output cannot be inside the original WeChat account".into());
     }
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&out)?;
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(&out)?;
     if std::fs::read_dir(&out)?.next().is_some() {
         return Err("Use a new empty output directory to preserve existing files".into());
     }
@@ -158,7 +162,7 @@ fn export_item(
                     format!("Image {} not found", path.display()).into()
                 });
             }
-            let raw = std::fs::read(path)?;
+            let raw = std::fs::read(contained(rec, &path)?)?;
             if keys.is_none() {
                 *keys = Some(wx_media::derive_v2_keys_from_dir(account)?);
             }
@@ -286,17 +290,45 @@ pub(crate) fn safe_name(name: &str) -> Result<&str, Error> {
     if name.is_empty() || name.contains(['/', '\\', '\0']) || name == "." || name == ".." {
         return Err("Unsafe attachment filename".into());
     }
+    #[cfg(windows)]
+    if name.ends_with(['.', ' '])
+        || name.contains([':', '<', '>', '"', '|', '?', '*'])
+        || name.chars().any(char::is_control)
+        || windows_device_name(name)
+    {
+        return Err("Unsafe Windows attachment filename".into());
+    }
     Ok(name)
 }
 
-fn resolve_account_dir(account: Option<&str>, data_dir: Option<&Path>) -> Result<PathBuf, Error> {
+#[cfg(windows)]
+fn windows_device_name(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or_default().trim_end();
+    let stem = stem.to_ascii_uppercase();
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || stem
+            .strip_prefix("COM")
+            .or_else(|| stem.strip_prefix("LPT"))
+            .is_some_and(|suffix| {
+                matches!(
+                    suffix,
+                    "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+                )
+            })
+}
+
+fn resolve_account_dir(_account: Option<&str>, data_dir: Option<&Path>) -> Result<PathBuf, Error> {
     if let Some(dir) = data_dir {
         if !dir.join("db_storage").is_dir() {
             return Err("--data-dir must be an account directory containing db_storage".into());
         }
         return Ok(dir.canonicalize()?);
     }
-    Ok(crate::util::select_account(account)?
+    #[cfg(windows)]
+    return Err("Windows requires --data-dir pointing to an offline account directory".into());
+
+    #[cfg(not(windows))]
+    Ok(crate::util::select_account(_account)?
         .data_dir
         .canonicalize()?)
 }
@@ -333,6 +365,7 @@ mod tests {
         .is_err());
     }
 
+    #[cfg(unix)]
     #[test]
     fn contained_rejects_symlink_escape() {
         let tmp = tempfile::tempdir().unwrap();
@@ -342,5 +375,21 @@ mod tests {
         std::os::unix::fs::symlink(tmp.path().join("secret"), rec.join("F/0/link")).unwrap();
         let rec = rec.canonicalize().unwrap();
         assert!(contained(&rec, &rec.join("F/0/link")).is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn rejects_windows_special_filenames() {
+        for name in [
+            "C:notes",
+            "file:stream",
+            "NUL.txt",
+            "com¹",
+            "prn .pdf",
+            "file.",
+            "file ",
+        ] {
+            assert!(safe_name(name).is_err(), "{name:?}");
+        }
     }
 }

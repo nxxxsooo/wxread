@@ -1,3 +1,16 @@
+#[cfg(windows)]
+pub fn cmd_status() -> Result<(), Box<dyn std::error::Error>> {
+    let ap = wx_paths::AppPaths::new()?;
+    println!("Windows:  offline only; automatic account discovery is unavailable");
+    println!(
+        "Paths:    config {}  cache {}",
+        ap.config_dir().display(),
+        ap.cache_root().display()
+    );
+    Ok(())
+}
+
+#[cfg(not(windows))]
 pub fn cmd_status() -> Result<(), Box<dyn std::error::Error>> {
     // WeChat process status (pgrep-only, no lsof)
     match wx_keychain::find_wechat_pid() {
@@ -51,6 +64,7 @@ pub fn cmd_status() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+#[cfg(not(windows))]
 fn print_paths() {
     if let Ok(ap) = wx_paths::AppPaths::new() {
         let config = tilde_path(&ap.config_dir());
@@ -59,6 +73,7 @@ fn print_paths() {
     }
 }
 
+#[cfg(not(windows))]
 fn tilde_path(path: &std::path::Path) -> String {
     if let Ok(home) = std::env::var("HOME") {
         let home_path = std::path::Path::new(&home);
@@ -69,6 +84,7 @@ fn tilde_path(path: &std::path::Path) -> String {
     path.display().to_string()
 }
 
+#[cfg(not(windows))]
 fn cache_status(account_id: &str) -> String {
     let cache_dir = match wx_paths::AppPaths::new() {
         Ok(ap) => ap.account_db_cache_dir(account_id),
@@ -101,6 +117,7 @@ fn cache_status(account_id: &str) -> String {
     format!("{db_count} DBs  last decrypt {age} ago")
 }
 
+#[cfg(not(windows))]
 fn count_db_files_recursive(
     path: &std::path::Path,
     count: &mut usize,
@@ -124,6 +141,7 @@ fn count_db_files_recursive(
     }
 }
 
+#[cfg(not(windows))]
 fn format_duration(d: std::time::Duration) -> String {
     let secs = d.as_secs();
     if secs < 60 {
