@@ -1,3 +1,5 @@
+#![cfg(not(windows))]
+
 use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Write};

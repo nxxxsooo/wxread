@@ -36,12 +36,10 @@ impl ThinClientOptions {
         env_url: Option<String>,
         env_token: Option<String>,
     ) -> Self {
-        let base_url = cli
-            .server_url
-            .or(env_url)
-            .unwrap_or_else(|| DEFAULT_SERVER_URL.to_string());
+        let explicit_url = cli.server_url.or(env_url);
         let token = cli.server_token.or(env_token);
-        let mode = if cli.no_server {
+        let mode = if cli.no_server || (cfg!(windows) && !cli.server_only && explicit_url.is_none())
+        {
             ServerMode::Disabled
         } else if cli.server_only {
             ServerMode::ServerOnly
@@ -49,7 +47,7 @@ impl ThinClientOptions {
             ServerMode::Auto
         };
         Self {
-            base_url,
+            base_url: explicit_url.unwrap_or_else(|| DEFAULT_SERVER_URL.to_string()),
             token,
             mode,
         }

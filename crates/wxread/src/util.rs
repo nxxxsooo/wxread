@@ -189,6 +189,7 @@ pub fn walkdir_dat_files(dir: &std::path::Path) -> Vec<std::fs::DirEntry> {
     results
 }
 
+#[cfg(not(windows))]
 pub fn lookup_or_resolve_nickname(
     store: &mut wx_keychain::KeyStore,
     account: &wx_keychain::AccountDirInfo,
@@ -217,6 +218,7 @@ pub fn lookup_or_resolve_nickname(
 }
 
 /// Select one known account by exact id or unique alias, or the active account.
+#[cfg(not(windows))]
 pub fn select_account(
     account: Option<&str>,
 ) -> Result<wx_keychain::AccountDirInfo, Box<dyn std::error::Error>> {

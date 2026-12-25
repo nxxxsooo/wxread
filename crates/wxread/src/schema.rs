@@ -74,6 +74,7 @@ pub fn enrich_session(
     }
 }
 
+#[cfg(not(windows))]
 pub fn enrich_session_event(
     ev: wx_monitor::SessionEvent,
     self_wxid: &str,

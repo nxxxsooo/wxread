@@ -17,7 +17,14 @@ pub enum ContextError {
     #[error("no account found: {0}")]
     NoAccount(String),
 
-    #[error("no key for account {0}: use `key extract` or `-k`")]
+    #[cfg_attr(
+        not(windows),
+        error("no key for account {0}: use `key extract` or `-k`")
+    )]
+    #[cfg_attr(
+        windows,
+        error("no key for account {0}: provide its existing key with `key set` or `-k`")
+    )]
     NoKey(String),
 
     #[error("cache: {0}")]

@@ -10,14 +10,14 @@ pub(crate) struct PlatformBaseDirs {
 }
 
 impl PlatformBaseDirs {
-    pub(crate) fn resolve(home: &Path) -> Result<Self, PathsError> {
+    pub(crate) fn resolve(_home: &Path) -> Result<Self, PathsError> {
         #[cfg(target_os = "macos")]
         {
             Ok(Self {
-                config_root: home.join("Library/Application Support/wxread/config"),
-                cache_root: home.join("Library/Caches/wxread"),
-                state_root: home.join("Library/Application Support/wxread/state"),
-                logs_root: home.join("Library/Logs/wxread"),
+                config_root: _home.join("Library/Application Support/wxread/config"),
+                cache_root: _home.join("Library/Caches/wxread"),
+                state_root: _home.join("Library/Application Support/wxread/state"),
+                logs_root: _home.join("Library/Logs/wxread"),
             })
         }
 
@@ -43,19 +43,19 @@ impl PlatformBaseDirs {
 
         #[cfg(target_os = "windows")]
         {
-            let config_root = dirs::config_dir()
+            let config_root = absolute_env_path("APPDATA")
+                .or_else(dirs::config_dir)
                 .ok_or(PathsError::NoConfig)?
                 .join("wxread");
-            let cache_root = dirs::cache_dir().ok_or(PathsError::NoCache)?.join("wxread");
-            let local_data = dirs::data_local_dir()
-                .or_else(dirs::data_dir)
+            let local_data = absolute_env_path("LOCALAPPDATA")
+                .or_else(dirs::data_local_dir)
                 .ok_or(PathsError::NoState)?
                 .join("wxread");
             let state_root = local_data.join("state");
             let logs_root = local_data.join("logs");
             Ok(Self {
                 config_root,
-                cache_root,
+                cache_root: local_data,
                 state_root,
                 logs_root,
             })
@@ -82,4 +82,11 @@ impl PlatformBaseDirs {
             })
         }
     }
+}
+
+#[cfg(windows)]
+pub(crate) fn absolute_env_path(name: &str) -> Option<PathBuf> {
+    std::env::var_os(name)
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
 }

@@ -75,14 +75,30 @@ fn paths_text_contains_expected_labels() {
 
 #[test]
 fn status_outputs_paths_line_even_without_accounts() {
+    let home = tempfile::tempdir().unwrap();
     let output = Command::new(bin())
         .args(["status"])
+        .env("HOME", home.path())
+        .env("PATH", home.path())
         .output()
         .expect("run status");
-    // status may fail if WeChat version check fails, but stdout should still have Paths:
+    assert!(output.status.success(), "status failed: {output:?}");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
         stdout.contains("Paths:"),
         "status output should contain 'Paths:' line, got: {stdout}"
     );
+    #[cfg(windows)]
+    assert!(stdout.contains("offline only"));
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_rejects_implicit_account_discovery() {
+    let output = Command::new(bin())
+        .args(["sessions", "--no-server"])
+        .output()
+        .expect("run sessions");
+    assert!(!output.status.success(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Windows requires --data-dir"));
 }

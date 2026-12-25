@@ -12,23 +12,34 @@ jobs:
           - { os: macos-15, target: aarch64-apple-darwin }
           - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
           - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+          - { os: windows-2022, target: x86_64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libclang-dev
-      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - if: runner.os == 'Windows'
+        uses: ./.github/actions/windows-build-env
+      - if: runner.os != 'Windows'
+        run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: cargo build --release --locked -p wxread
-      - name: Package
+      - if: runner.os != 'Windows'
+        name: Package Unix tarball
         run: |
           file=wxread-${{ matrix.target }}.tar.gz
+          mkdir -p dist
           cp target/release/wxread .
-          tar -czf "$file" wxread LICENSE NOTICE.md
+          tar -czf "dist/$file" wxread LICENSE NOTICE.md
+          cd dist
           shasum -a 256 "$file" > "$file.sha256"
+      - if: runner.os == 'Windows'
+        name: Package, verify and smoke-test the Windows ZIP
+        run: ./scripts/package-windows.ps1 -Binary target/x86_64-pc-windows-msvc/release/wxread.exe
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.target }}
-          path: wxread-*.tar.gz*
+          path: dist/wxread-*
+          if-no-files-found: error
   publish:
     needs: build
     runs-on: ubuntu-22.04

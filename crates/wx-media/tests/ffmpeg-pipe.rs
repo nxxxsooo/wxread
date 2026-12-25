@@ -39,16 +39,17 @@ fn ffmpeg_pipe_child_mode() {
     };
 
     let temp = tempfile::TempDir::new().unwrap();
-    let tool_path = temp.path().join("fake-ffmpeg.py");
-    std::fs::write(&tool_path, fake_ffmpeg_script()).unwrap();
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = std::fs::metadata(&tool_path).unwrap().permissions();
-        perms.set_mode(0o755);
-        std::fs::set_permissions(&tool_path, perms).unwrap();
-    }
+    let source = temp.path().join("fake-ffmpeg.rs");
+    let tool_path = source.with_extension(std::env::consts::EXE_EXTENSION);
+    std::fs::write(&source, FAKE_FFMPEG).unwrap();
+    let compiler = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
+    let output = Command::new(compiler)
+        .arg(source)
+        .arg("-o")
+        .arg(&tool_path)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
 
     unsafe {
         std::env::set_var("FFMPEG_PATH", &tool_path);
@@ -106,22 +107,18 @@ fn run_child(mode: &str, timeout: Duration) -> Output {
     }
 }
 
-fn fake_ffmpeg_script() -> &'static str {
-    r#"#!/usr/bin/env python3
-import os
-import sys
+const FAKE_FFMPEG: &str = r#"
+use std::io::{self, Write};
 
-if "-version" in sys.argv:
-    sys.stdout.write("fake ffmpeg 1.0\n")
-    sys.exit(0)
-
-chunk = b"x" * 4096
-remaining = 262144
-while remaining > 0:
-    piece = chunk if remaining >= len(chunk) else b"x" * remaining
-    os.write(1, piece)
-    remaining -= len(piece)
-
-sys.stdin.buffer.read()
-"#
+fn main() -> io::Result<()> {
+    if std::env::args().any(|arg| arg == "-version") {
+        println!("fake ffmpeg 1.0");
+    } else {
+        let mut stdout = io::stdout().lock();
+        stdout.write_all(&vec![b'x'; 262_144])?;
+        stdout.flush()?;
+        io::copy(&mut io::stdin().lock(), &mut io::sink())?;
+    }
+    Ok(())
 }
+"#;

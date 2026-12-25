@@ -1,7 +1,11 @@
+#[cfg(not(windows))]
 use std::time::Duration;
 
-use crate::util::{lookup_or_resolve_nickname, parse_hex_key_32};
+#[cfg(not(windows))]
+use crate::util::lookup_or_resolve_nickname;
+use crate::util::parse_hex_key_32;
 
+#[cfg(not(windows))]
 pub async fn cmd_key_extract(timeout_secs: u64) -> Result<(), Box<dyn std::error::Error>> {
     eprintln!("Running pre-flight checks...");
     wx_keychain::preflight_checks()?;
@@ -171,28 +175,34 @@ pub fn cmd_key_scan() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn cmd_key_scan() -> Result<(), Box<dyn std::error::Error>> {
     Err("key scan is only supported on macOS".into())
 }
 
 pub fn cmd_key_list() -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(not(windows))]
     let accounts = wx_keychain::find_account_dirs()?;
-    let mut store = wx_keychain::KeyStore::load_default()?;
+    let store = wx_keychain::KeyStore::load_default()?;
     if store.accounts.is_empty() {
         eprintln!("No keys stored.");
         return Ok(());
     }
 
-    let mut store_dirty = false;
-    for account in &accounts {
-        if lookup_or_resolve_nickname(&mut store, account).is_some() {
-            store_dirty = true;
+    #[cfg(not(windows))]
+    let store = {
+        let mut store = store;
+        let mut store_dirty = false;
+        for account in &accounts {
+            if lookup_or_resolve_nickname(&mut store, account).is_some() {
+                store_dirty = true;
+            }
         }
-    }
-    if store_dirty {
-        store.save_default()?;
-    }
+        if store_dirty {
+            store.save_default()?;
+        }
+        store
+    };
 
     let mut ids: Vec<_> = store.accounts.keys().cloned().collect();
     ids.sort();
@@ -278,6 +288,7 @@ pub fn cmd_key_set_image(account: &str, image_key: &str) -> Result<(), Box<dyn s
 
 /// Recover the raw database key from a private PBKDF2 capture log (JSON lines),
 /// validate it against first-page HMACs and store it. The key is never printed.
+#[cfg(not(windows))]
 pub fn cmd_key_recover(
     capture: &std::path::Path,
     account: Option<&str>,
@@ -346,6 +357,7 @@ pub fn cmd_key_recover(
     Ok(())
 }
 
+#[cfg(any(not(windows), test))]
 fn capture_candidates(log: &str) -> Vec<[u8; 32]> {
     let mut out: Vec<[u8; 32]> = Vec::new();
     for line in log.lines() {
@@ -373,6 +385,7 @@ fn capture_candidates(log: &str) -> Vec<[u8; 32]> {
     out
 }
 
+#[cfg(not(windows))]
 fn first_page(path: &std::path::Path, size: usize) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     use std::io::Read;
     let mut page = vec![0u8; size];

@@ -7,6 +7,10 @@ use crate::PathsError;
 /// When `SUDO_USER` is set, uses `libc::getpwnam()` to look up the original
 /// user's home directory. Otherwise falls back to `dirs::home_dir()`.
 pub(crate) fn resolve_real_home() -> Result<PathBuf, PathsError> {
+    #[cfg(windows)]
+    if let Some(home) = crate::platform::absolute_env_path("USERPROFILE") {
+        return Ok(home);
+    }
     #[cfg(unix)]
     {
         if let Ok(sudo_user) = std::env::var("SUDO_USER") {
