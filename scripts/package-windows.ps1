@@ -16,9 +16,12 @@ try {
     Copy-Item -LiteralPath $Binary -Destination $exe
     Compress-Archive -LiteralPath @($exe, "$root/LICENSE", "$root/NOTICE.md") -DestinationPath $zip -Force
     $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-    Set-Content -LiteralPath "$zip.sha256" -Value "$hash  $name" -Encoding ascii
+    # Use LF so the sidecar also works with shasum -c and sha256sum -c.
+    Set-Content -LiteralPath "$zip.sha256" -Value "$hash  $name`n" -Encoding ascii -NoNewline
 
-    $checksum, $archiveName = (Get-Content -LiteralPath "$zip.sha256") -split '  ', 2
+    $line = Get-Content -LiteralPath "$zip.sha256" -Raw
+    if (!$line.EndsWith("`n") -or $line.Contains("`r")) { throw 'Expected an LF checksum sidecar' }
+    $checksum, $archiveName = $line.TrimEnd("`n") -split '  ', 2
     if ($archiveName -cne $name -or (Get-FileHash -LiteralPath (Join-Path $dist.FullName $archiveName)).Hash -ine $checksum) {
         throw "Checksum verification failed for $name"
     }
