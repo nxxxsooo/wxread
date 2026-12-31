@@ -6,12 +6,16 @@
 
 - `query`, `export` and the HTTP message endpoint now accept every username that `sessions` lists, including system sessions that have no contact entry. A session without stored messages returns an empty list instead of `contact "…" not found`.
 
-## [0.2.0] - 2026-12-25
+## [0.2.0] - 2026-12-30
 
 ### Added
 
 - Windows x64 (MSVC) ZIP and SHA-256 sidecar for user-supplied, compatible offline copies. Windows does not automatically discover accounts, extract keys, or run `watch` or the managed server.
 - `wxread-utf8.ps1` in the Windows ZIP, so Windows PowerShell 5.1 can pipe JSON containing Chinese paths through `ConvertFrom-Json` without changing the caller's console encoding.
+
+## [offline-v0.2.0](https://github.com/nxxxsooo/wxread/releases/tag/offline-v0.2.0) - 2026-12-26
+
+Apple silicon macOS preview for compatible offline copies only. The download includes `wxread-offline` and `README-OFFLINE.md`.
 
 ## [0.1.0] - 2026-12-22
 
