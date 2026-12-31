@@ -18,10 +18,13 @@ const TALKER_BOB: &str = "wxid_bob";
 const TALKER_TAGGED: &str = "wxid_hidden_tagged";
 const TALKER_GROUP: &str = "team@chatroom";
 const TALKER_SPAM: &str = "wxid_spam";
+const SESSION_SERVICE: &str = "example_service_message";
+const SESSION_EMPTY: &str = "example_empty_message";
 
 const TABLE_ALICE: &str = "Msg_29a6db07e8bbdb53f5d54cc3c309f3f1";
 const TABLE_BOB: &str = "Msg_8a7b11f2fd24e19a60664a5fe5d56342";
 const TABLE_GROUP: &str = "Msg_adcd19623ae4b1f076f9731d6c37b266";
+const TABLE_SERVICE: &str = "Msg_920dae9b04c92a3129f98c7963e5bff4";
 
 fn bin() -> &'static str {
     env!("CARGO_BIN_EXE_wxread")
@@ -229,6 +232,97 @@ fn contacts_and_sessions_paging_metadata_reflect_visible_result_sets() {
     let items = sessions["items"].as_array().expect("sessions items array");
     assert_eq!(items.len(), 1, "{sessions}");
     assert_eq!(items[0]["username"], TALKER_GROUP);
+}
+
+#[test]
+fn sessions_without_a_contact_can_be_queried_and_exported() {
+    let fixture = create_fixture();
+    let account_dir = fixture.account_dir(ACCOUNT_SCOPE_A);
+    let db_root = Path::new(&account_dir).join("db_storage");
+    let raw_key = test_raw_key();
+    create_encrypted_db(
+        &db_root.join("session").join("session.db"),
+        &raw_key,
+        "",
+        |conn| {
+            for username in [SESSION_SERVICE, SESSION_EMPTY] {
+                conn.execute(
+                    "INSERT INTO SessionTable (username, sort_timestamp) VALUES (?1, ?2)",
+                    params![username, 1_700_000_400_i64],
+                )
+                .expect("insert service session");
+            }
+        },
+    );
+    create_encrypted_db(
+        &db_root.join("message").join("message_0.db"),
+        &raw_key,
+        "",
+        |conn| {
+            conn.execute_batch(&format!(
+                "CREATE TABLE [{TABLE_SERVICE}] AS SELECT * FROM [{TABLE_BOB}];
+                UPDATE [{TABLE_SERVICE}] SET server_id = 2004;"
+            ))
+            .expect("create service messages");
+        },
+    );
+
+    let run = |contact: &str| {
+        run_json(
+            fixture.path(),
+            &[
+                "query",
+                contact,
+                "--data-dir",
+                account_dir.as_str(),
+                "--key",
+                TEST_KEY_HEX,
+                "--format",
+                "json",
+            ],
+        )
+    };
+
+    let service = run(SESSION_SERVICE);
+    let items = service["items"].as_array().expect("query items array");
+    assert_eq!(items.len(), 1, "{service}");
+    assert_eq!(items[0]["talker"], SESSION_SERVICE);
+    assert_eq!(items[0]["server_id"], 2004);
+
+    let empty = run(SESSION_EMPTY);
+    assert_eq!(empty["items"], serde_json::json!([]), "{empty}");
+    assert_eq!(empty["paging"]["total"], 0);
+
+    for contact in [SESSION_SERVICE, SESSION_EMPTY] {
+        let output_dir = fixture.path().join(contact);
+        run_success(
+            fixture.path(),
+            &[
+                "export",
+                contact,
+                "--data-dir",
+                account_dir.as_str(),
+                "--key",
+                TEST_KEY_HEX,
+                "--output",
+                output_dir.to_str().expect("output path utf8"),
+                "--no-media",
+            ],
+        );
+    }
+
+    let missing = run_failure(
+        fixture.path(),
+        &[
+            "query",
+            "example_unknown_message",
+            "--data-dir",
+            account_dir.as_str(),
+            "--key",
+            TEST_KEY_HEX,
+        ],
+    );
+    assert!(missing.contains("not found"), "{missing}");
 }
 
 struct Fixture {
@@ -560,6 +654,10 @@ fn test_raw_key() -> [u8; 32] {
 }
 
 fn run_json(home: &Path, args: &[&str]) -> Value {
+    serde_json::from_slice(&run_success(home, args)).expect("parse json output")
+}
+
+fn run_success(home: &Path, args: &[&str]) -> Vec<u8> {
     let output = Command::new(bin())
         .args(args)
         .env("HOME", home)
@@ -579,7 +677,7 @@ fn run_json(home: &Path, args: &[&str]) -> Value {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
-    serde_json::from_slice(&output.stdout).expect("parse json output")
+    output.stdout
 }
 
 fn run_failure(home: &Path, args: &[&str]) -> String {

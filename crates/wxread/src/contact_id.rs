@@ -29,10 +29,12 @@ impl std::fmt::Display for ContactResolveError {
 /// Precedence:
 /// 1. Unambiguous special identifiers: `wxid_*`, `*@chatroom`, `filehelper`
 /// 2. Exact username match in ContactResolver
-/// 3. Conservative legacy-ID short-circuit for account-like ASCII identifiers
+/// 3. Exact username match in the session list (system sessions that have no
+///    contact row, so anything `sessions` prints can be passed back)
+/// 4. Conservative legacy-ID short-circuit for account-like ASCII identifiers
 ///    (requires digit; prevents fuzzy mis-resolution of bare account IDs)
-/// 4. Fuzzy match via ContactResolver (`find_candidates`)
-/// 5. DB keyword fallback
+/// 5. Fuzzy match via ContactResolver (`find_candidates`)
+/// 6. DB keyword fallback
 ///
 /// When `visibility` is provided and `show_hidden` is false, hidden talkers
 /// are rejected with `ContactResolveError::Hidden` without leaking existence.
@@ -68,7 +70,19 @@ pub fn resolve_contact_id(
         return check_visibility(resolved, visibility, show_hidden);
     }
 
-    // 3. Conservative legacy-ID short-circuit: ASCII alphanumeric + underscore with at least
+    // 3. Exact session username (system sessions are listed without a contact row)
+    let is_session = db
+        .has_session(contact)
+        .map_err(|e| ContactResolveError::NotFound(format!("db error: {e}")))?;
+    if is_session {
+        let resolved = ResolvedContact {
+            wxid: contact.to_string(),
+            display_name: None,
+        };
+        return check_visibility(resolved, visibility, show_hidden);
+    }
+
+    // 4. Conservative legacy-ID short-circuit: ASCII alphanumeric + underscore with at least
     //    one digit (e.g. "testuser001"). This prevents fuzzy matching from mis-resolving a bare
     //    account ID to an unrelated contact whose display name happens to substring-match.
     //    Pure-alpha names like "Alice" and hyphenated names like "team-alpha" are NOT matched.
@@ -80,7 +94,7 @@ pub fn resolve_contact_id(
         return check_visibility(resolved, visibility, show_hidden);
     }
 
-    // 4. Fuzzy match via ContactResolver
+    // 5. Fuzzy match via ContactResolver
     let candidates = resolver.find_candidates(contact);
     match candidates.len() {
         1 => {
@@ -128,7 +142,7 @@ pub fn resolve_contact_id(
         _ => {}
     }
 
-    // 5. DB keyword fallback
+    // 6. DB keyword fallback
     let result = db
         .query_contacts(&wx_db::ContactQuery::new().keyword(contact).limit(10))
         .map_err(|e| ContactResolveError::NotFound(format!("db error: {e}")))?;
@@ -404,6 +418,61 @@ mod tests {
         let msg = err.to_string();
         assert!(!msg.contains("hidden"), "error leaked visibility: {msg}");
         assert!(msg.contains("not found"));
+    }
+
+    #[test]
+    fn session_without_contact_resolves_by_exact_username() {
+        let tmp = tempfile::tempdir().unwrap();
+        // The remark would win the fuzzy match if the session were not checked first.
+        let db = create_db_with_contacts(
+            tmp.path(),
+            &[("wxid_other", "example_service_message notes", "", "")],
+        );
+        insert_session(tmp.path(), "example_service_message");
+        let resolver = ContactResolver::build(&db).unwrap();
+
+        let r = resolve_contact_id("example_service_message", &resolver, &db, None, false).unwrap();
+        assert_eq!(r.wxid, "example_service_message");
+        assert_eq!(r.display_name, None);
+
+        // A partial session name is not a match; it still goes through the contact lookup.
+        let r = resolve_contact_id("example_service", &resolver, &db, None, false).unwrap();
+        assert_eq!(r.wxid, "wxid_other");
+    }
+
+    #[test]
+    fn hidden_session_without_contact_looks_like_unknown_name() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db = create_minimal_db(tmp.path());
+        insert_session(tmp.path(), "example_service_message");
+        let resolver = ContactResolver::empty();
+        let vis = VisibilityIndex::build(&["example_service_message".to_string()], &[], &resolver);
+
+        let hidden =
+            resolve_contact_id("example_service_message", &resolver, &db, Some(&vis), false)
+                .unwrap_err()
+                .to_string();
+        let unknown =
+            resolve_contact_id("example_unknown_message", &resolver, &db, Some(&vis), false)
+                .unwrap_err()
+                .to_string();
+        assert_eq!(
+            hidden.replace("example_service_message", "X"),
+            unknown.replace("example_unknown_message", "X")
+        );
+
+        let shown = resolve_contact_id("example_service_message", &resolver, &db, Some(&vis), true)
+            .unwrap();
+        assert_eq!(shown.wxid, "example_service_message");
+    }
+
+    fn insert_session(dir: &std::path::Path, username: &str) {
+        let conn = rusqlite::Connection::open(dir.join("session").join("session.db")).unwrap();
+        conn.execute(
+            "INSERT INTO SessionTable (userName, sortTimestamp) VALUES (?1, 1700000000)",
+            [username],
+        )
+        .unwrap();
     }
 
     fn create_minimal_db(dir: &std::path::Path) -> wx_db::WechatDb {

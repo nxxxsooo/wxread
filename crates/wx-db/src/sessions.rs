@@ -24,6 +24,15 @@ fn strip_group_summary_prefix(username: &str, summary: String) -> String {
 }
 
 impl WechatDb {
+    /// Whether the session list contains exactly this username.
+    pub fn has_session(&self, username: &str) -> Result<bool, DbError> {
+        Ok(self.session_conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM SessionTable WHERE username = ?1)",
+            [username],
+            |row| row.get(0),
+        )?)
+    }
+
     /// Query recent sessions (conversations).
     pub fn query_sessions(&self, query: &SessionQuery) -> Result<QueryResult<Session>, DbError> {
         let limit = effective_limit(query.limit);

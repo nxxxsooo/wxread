@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- `query`, `export` and the HTTP message endpoint now accept every username that `sessions` lists, including system sessions that have no contact entry. A session without stored messages returns an empty list instead of `contact "…" not found`.
+
 ## [0.2.0] - 2026-12-25
 
 ### Added
